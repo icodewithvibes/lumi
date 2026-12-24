@@ -238,7 +238,31 @@
 
   // ---------- things she made, fetched from the laptop ----------
   const here = url => (typeof url === 'string' && url.startsWith('made/') ? new URL(url, location.href).href : url)
-  navigator.serviceWorker?.register('sw.js').catch(() => {})
+  const MADE = new URL('made/', location.href).href
+  const helper = Promise.race([
+    (async () => {
+      await navigator.serviceWorker.register('sw.js')
+      const { active } = await navigator.serviceWorker.ready
+      if (!navigator.serviceWorker.controller) active.postMessage('claim')
+      return true
+    })().catch(() => false),
+    new Promise(done => setTimeout(done, 6000, false)),
+  ])
+  // Some browsers won't run the helper. Then files come over the connection without it.
+  let isAlone = false
+  window.lumiFile = async path => {
+    const { value, bytes } = await raw('file', [path])
+    return { ...value, bytes }
+  }
+  // Pictures in the chat.
+  document.addEventListener('error', async event => {
+    const node = event.target
+    if (!(node instanceof HTMLImageElement) || !node.src.startsWith(MADE)) return
+    try {
+      const got = await window.lumiFile(node.src.slice(MADE.length))
+      if (got.status === 200) node.src = URL.createObjectURL(new Blob([got.bytes], { type: got.headers['content-type'] ?? '' }))
+    } catch {}
+  }, true)
   navigator.serviceWorker?.addEventListener('message', async event => {
     const { path, range } = event.data
     const port = event.ports[0]
@@ -269,10 +293,13 @@
         return
       }
       view.removeAttribute('srcdoc')
-      view.src = url
+      if (!url.startsWith(MADE)) return void (view.src = url)
+      if (!(await helper)) isAlone = true
+      if (shown === url) view.src = isAlone ? alone(url) : url
     },
     reload: () => {
       try {
+        if (view.contentWindow.isLumiFrame) return void (view.src = alone(view.contentWindow.location.href))
         view.contentWindow.location.reload()
       } catch {
         view.src = shown
@@ -281,7 +308,18 @@
     canGoBack: () => view.contentWindow.history.length > 1,
     goBack: () => view.contentWindow.history.back(),
   })
+  let turn = 0
+  const alone = url => `frame.html?${version}.${++turn}#${encodeURIComponent(url.slice(MADE.length))}`
   view.addEventListener('load', () => {
+    // A creation that opened without the helper is really the website's "not found" page.
+    try {
+      const { location: at, navigator: its, isLumiFrame } = view.contentWindow
+      if (at.href.startsWith(MADE) && !isLumiFrame && !its.serviceWorker?.controller) {
+        isAlone = true
+        view.src = alone(at.href)
+        return
+      }
+    } catch {}
     let title = ''
     try {
       title = view.contentDocument.title
@@ -317,6 +355,7 @@
     on: (name, run) => (listeners[name] = run),
     call: (name, ...args) => {
       if (name === 'add-files') return pickFiles()
+      if (name === 'open-outside' && isAlone && args[0]?.startsWith(MADE)) return Promise.resolve(void window.open(new URL(alone(args[0]), location.href), '_blank'))
       if (name === 'open-outside') return Promise.resolve(void (/^https?:/.test(args[0]) && window.open(args[0], '_blank', 'noopener')))
       if (name === 'open-page') return call(name, ...args).then(page => ({ url: here(page.url) }))
       if (['window', 'open-folder'].includes(name)) return Promise.resolve()

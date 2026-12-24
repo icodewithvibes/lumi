@@ -1,5 +1,7 @@
 // Serves made/... on this page by asking the open Lumi tab, which gets the file from the laptop. Nothing is stored.
 self.addEventListener('install', () => self.skipWaiting())
+// A forced refresh leaves the page without this helper, so the page asks for it back.
+self.addEventListener('message', event => event.data === 'claim' && event.waitUntil(self.clients.claim()))
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 const HOME = new URL('./', self.location).pathname
 const MADE = `${HOME}made/`
