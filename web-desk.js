@@ -43,7 +43,8 @@
   })
 
   // ---------- coming in ----------
-  function connect(check) {
+  // check: the password, already scrambled. wants: 'look' only asks if a password was picked yet, 'pick' sets it.
+  function connect(check, wants = 'open') {
     return new Promise((done, fail) => {
       const stop = (why, more = {}) => {
         clearTimeout(timer)
@@ -68,7 +69,15 @@
             if (note.is === 'hi') {
               said = ['lumi1', nonce, note.nonce, fingerprint(pc.localDescription?.sdp), fingerprint(pc.remoteDescription?.sdp)].join('|')
               // Never answer a computer that doesn't know this link's key.
-              if (note.proof !== (await hmac(text(key), 'host', said))) return stop('stranger')
+              if (note.proof !== (await hmac(text(key), 'host', note.kind, said))) return stop('stranger')
+              if (wants === 'look') {
+                clearTimeout(timer)
+                done(note.kind)
+                return mine.destroy()
+              }
+              if (note.kind === 'fresh' && wants !== 'pick') return stop('fresh')
+              if (note.kind === 'known' && wants === 'pick') return stop('taken')
+              if (wants === 'pick') return out({ is: 'pick', check: hex(check), key: await hmac(text(key), 'page', 'pick', hex(check), said) })
               return out({ is: 'open', key: await hmac(text(key), 'page', said), proof: await hmac(check, 'page', said) })
             }
             if (note.is === 'no') return stop(note.why, { wait: note.wait, left: note.left })
@@ -87,10 +96,10 @@
     })
   }
   // The first knock sometimes gets lost on the way, so try a few times before saying anything.
-  async function knock(check) {
+  async function knock(check, wants) {
     for (let i = 1; ; i++) {
       try {
-        return await connect(check)
+        return await connect(check, wants)
       } catch (error) {
         if (i === 3 || !['net', 'slow', 'asleep'].includes(error.why)) throw error
         await new Promise(go => setTimeout(go, 1200 * i))
@@ -125,7 +134,11 @@
         await connect(secret)
         return come()
       } catch (error) {
-        if (['wrong', 'wait', 'off', 'stranger'].includes(error.why)) break
+        if (['wrong', 'wait', 'off', 'stranger', 'fresh'].includes(error.why)) {
+          secret = undefined
+          setPicking(error.why === 'fresh')
+          return gate(WHY[error.why](error))
+        }
         await new Promise(go => setTimeout(go, 2500 + i * 1500))
       }
     }
@@ -150,6 +163,8 @@
     wait: ({ wait }) => `Too many tries. You can try again in ${Math.max(1, Math.ceil(wait / 60_000))} minutes.`,
     off: () => 'Too many wrong passwords, so the link turned itself off. It has to be turned back on at the laptop.',
     asleep: () => "Lumi isn't awake. The laptop might be off, asleep or offline.",
+    fresh: () => 'This link is brand new. Pick the password you want to use from now on.',
+    taken: () => 'A password was already picked for this link. Type that one.',
     stranger: () => "This doesn't look like the right computer, so I didn't send your password.",
     net: () => "I couldn't get through. Check the Wi-Fi and try again. Some school or work networks block this.",
     slow: () => 'That took too long. Some school or work networks block this. Try again, or try another Wi-Fi.',
@@ -158,30 +173,47 @@
     byId('gate').hidden = false
     byId('gate').classList.toggle('busy', isBusy)
     byId('why').textContent = words
-    byId('secret').disabled = byId('come').disabled = isBusy
+    byId('secret').disabled = byId('again').disabled = byId('come').disabled = isBusy
     if (!isBusy) byId('secret').focus()
+  }
+  let isPicking = false
+  function setPicking(on) {
+    isPicking = on
+    byId('again').hidden = !on
+    byId('secret').placeholder = on ? 'Pick a password' : 'Password'
+    byId('come').textContent = on ? 'Save and come in' : 'Come in'
   }
   byId('door').addEventListener('submit', async event => {
     event.preventDefault()
     const typed = byId('secret').value
     if (!typed) return
+    if (isPicking && typed.length < 8) return gate('Make it at least 8 letters or numbers.')
+    if (isPicking && typed !== byId('again').value) return gate("Those two don't match. Try again.")
     gate('Knocking on the door...', true)
     try {
       const base = await crypto.subtle.importKey('raw', text(typed.normalize('NFKC')), 'PBKDF2', false, ['deriveBits'])
       secret = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: await sha(`salt${key}`), iterations: 600_000 }, base, 256)
-      await knock(secret)
-      byId('secret').value = ''
+      await knock(secret, isPicking ? 'pick' : 'open')
+      byId('secret').value = byId('again').value = ''
+      setPicking(false)
       come()
     } catch (error) {
       secret = undefined
-      byId('secret').value = ''
+      byId('secret').value = byId('again').value = ''
+      if (['fresh', 'taken'].includes(error.why)) setPicking(error.why === 'fresh')
       gate((WHY[error.why] ?? WHY.net)(error))
     }
   })
   if (!key) {
     byId('door').hidden = true
     byId('why').textContent = 'This page only opens with its private link.'
-  } else byId('secret').focus()
+  } else {
+    gate('Finding Lumi...', true)
+    knock(undefined, 'look').then(kind => {
+      setPicking(kind === 'fresh')
+      gate(kind === 'fresh' ? 'Hi! Pick your password. You will type it each time you come back.' : 'Type your password to come in.')
+    }, error => gate((WHY[error.why] ?? WHY.net)(error)))
+  }
 
   // ---------- things she made, fetched from the laptop ----------
   const here = url => (typeof url === 'string' && url.startsWith('made/') ? new URL(url, location.href).href : url)

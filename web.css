@@ -12,6 +12,7 @@
 #door{display:grid;gap:12px;width:100%}#door[hidden]{display:none}
 #door input{width:100%;box-sizing:border-box;height:56px;border-radius:20px;border:2px solid #a86bff;background:#180c2ae6;color:#fff;font:700 18px Nunito,sans-serif;text-align:center;outline:0}
 #door input:focus{box-shadow:0 0 0 5px #a86bff55}
+#door input[hidden]{display:none}
 #door button{height:56px;font-size:19px}#door :disabled{opacity:.6}
 @keyframes gate-bob{50%{transform:translateY(-9px)}}
 @media (max-width:820px){main{grid-template-columns:1fr!important;display:flex!important;flex-direction:column}nav{display:none!important}}
