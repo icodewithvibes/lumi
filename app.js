@@ -24,6 +24,7 @@ const LINES = {
   back: '<path d="M15 5l-7 7 7 7"/>', reload: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="3"/><path d="M11 18.5h2"/>', wide: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
   world: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18z"/>', sound: '<path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', quiet: '<path d="M4 9.5v5h3.5l5 4v-13l-5 4zM16.5 9.5l5 5M21.5 9.5l-5 5"/>',
+  pencil: '<path d="M4.5 19.5l1-4.2L16 4.8a2.1 2.1 0 0 1 3 3L8.6 18.4z"/><path d="M14 7l3 3"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   min: '<path d="M6 13h12"/>', max: '<rect x="6" y="6" width="12" height="12" rx="3.5"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   heart: '<path d="M12 20C5 15 3 11.5 3 8.5 3 4 9 2.5 12 7c3-4.5 9-3 9 1.5 0 3-2 6.5-9 11.5z" fill="currentColor" stroke="none"/>',
@@ -80,9 +81,33 @@ const state = id => {
 const KINDS = [['game', /game|play|quiz/i], ['track', /track|race|sprint|relay/i], ['gym', /gym|beam|vault|tumbl|routine/i], ['trail', /cross.?country|trail|\brun/i], ['picture', /picture|paint|draw|photo|art\b/i], ['website', /website|page|shop|blog/i], ['surprise', /surprise|birthday|gift|card/i]]
 const iconFor = title => KINDS.find(([, words]) => words.test(title))?.[0] ?? 'berry'
 
+let naming
+function nameChat(chat) {
+  naming = chat.id
+  const box = el('input', { class: 'namer', maxLength: 60, 'aria-label': 'New name for this chat' })
+  box.value = chat.title
+  const finish = async isKept => {
+    if (naming !== chat.id) return
+    naming = undefined
+    const name = box.value.trim()
+    if (isKept && name && name !== chat.title) chats = await call('rename-chat', chat.id, name).catch(() => chats)
+    drawChats()
+  }
+  box.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) finish(true)
+    if (event.key === 'Escape') finish(false)
+  })
+  box.addEventListener('blur', () => finish(true))
+  $('chats').querySelector(`[data-chat="${chat.id}"]`)?.replaceChildren(box)
+  box.focus()
+  box.select()
+}
 function drawChats() {
-  $('chats').replaceChildren(...(chats.length ? chats.map(chat => el('div', { class: `chat${chat.id === current ? ' on' : ''}` },
+  // Don't redraw the list under a name she is typing.
+  if (naming) return
+  $('chats').replaceChildren(...(chats.length ? chats.map(chat => el('div', { 'data-chat': chat.id,  class: `chat${chat.id === current ? ' on' : ''}` },
     el('button', { onclick: () => openChat(chat.id), title: chat.title }, chat.isBusy ? el('img', { class: 'st jogging', src: 'art/run.png', alt: 'Working' }) : sticker(iconFor(chat.title)), chat.title),
+    el('button', { class: 'pen', title: 'Rename', 'aria-label': `Rename ${chat.title}`, onclick: () => nameChat(chat) }, line('pencil')),
     el('button', {
       class: 'bye', title: 'Remove from this list', 'aria-label': `Remove ${chat.title} from this list`,
       onclick: async () => {
@@ -594,7 +619,17 @@ call('start').then(first => {
   ;({ chats, hasClaude, base, name: NAME, nudge: NUDGE } = first)
   goHome()
   if (!first.seenTutorial) tour()
+  comeBack(window.desk.place?.())
 })
+// Around an update of the web page: remember the open chat and what she was typing, then put it all back.
+window.keepPlace = () => ({ chat: current, draft: $('text').value, files })
+async function comeBack(place) {
+  if (!place) return
+  if (chats.some(one => one.id === place.chat)) await openChat(place.chat)
+  if (place.files?.length) files = place.files
+  drawFiles()
+  if (place.draft) fill(place.draft)
+}
 // After the web page finds the laptop again: catch up on what was missed.
 window.catchUp = async () => {
   ;({ chats } = await call('start'))

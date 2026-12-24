@@ -7,6 +7,14 @@
   let send
   let next = 1
   let secret
+  // Set after an update, so this page comes back without the password.
+  let pass
+  const version = document.querySelector('meta[name=lumi-version]')?.content
+  let place
+  try {
+    place = JSON.parse(sessionStorage.getItem('lumi.back'))
+  } catch {}
+  sessionStorage.removeItem('lumi.back')
   let beat
   let peer
   let isDone = false
@@ -77,8 +85,8 @@
               }
               if (note.kind === 'fresh' && wants !== 'pick') return stop('fresh')
               if (note.kind === 'known' && wants === 'pick') return stop('taken')
-              if (wants === 'pick') return out({ is: 'pick', check: hex(check), key: await hmac(text(key), 'page', 'pick', hex(check), said) })
-              return out({ is: 'open', key: await hmac(text(key), 'page', said), proof: await hmac(check, 'page', said) })
+              if (wants === 'pick') return out({ is: 'pick', v: version, check: hex(check), key: await hmac(text(key), 'page', 'pick', hex(check), said) })
+              return out({ is: 'open', v: version, ...(check === pass?.key && { pass: pass.id }), key: await hmac(text(key), 'page', said), proof: await hmac(check, 'page', said) })
             }
             if (note.is === 'no') return stop(note.why, { wait: note.wait, left: note.left })
             if (note.is === 'in') {
@@ -113,8 +121,13 @@
       return note.error ? one?.fail(new Error(note.error)) : one?.done({ value: note.value, bytes })
     }
     if (note.is === 'news') return listeners[note.channel]?.(note.channel === 'preview' ? { ...note.value, url: here(note.value.url) } : note.value)
+    if (note.is === 'refresh') {
+      sessionStorage.setItem('lumi.back', JSON.stringify({ ...window.keepPlace(), ...note.back }))
+      return location.reload()
+    }
     if (note.is === 'bye') {
       isDone = true
+      secret = pass = undefined
       send = undefined
       gate('Lumi closed because nobody was here for a while. Type the password to come back in.')
     }
@@ -129,17 +142,17 @@
   }
   async function again() {
     gate('Finding Lumi again...', true)
-    for (let i = 0; i < 8 && secret; i++) {
+    for (let i = 0; i < 10 && (secret ?? pass); i++) {
       try {
-        await connect(secret)
+        await connect(secret ?? pass.key)
         return come()
       } catch (error) {
-        if (['wrong', 'wait', 'off', 'stranger', 'fresh'].includes(error.why)) {
-          secret = undefined
+        if (['wrong', 'wait', 'off', 'stranger', 'fresh', 'stale'].includes(error.why)) {
+          secret = pass = undefined
           setPicking(error.why === 'fresh')
           return gate(WHY[error.why](error))
         }
-        await new Promise(go => setTimeout(go, 2500 + i * 1500))
+        await new Promise(go => setTimeout(go, Math.min(2000 + i * 1000, 6000)))
       }
     }
     gate("I lost the laptop. It might be off, asleep or offline. Type the password to try again.")
@@ -163,6 +176,7 @@
     wait: ({ wait }) => `Too many tries. You can try again in ${Math.max(1, Math.ceil(wait / 60_000))} minutes.`,
     off: () => 'Too many wrong passwords, so the link turned itself off. It has to be turned back on at the laptop.',
     asleep: () => "Lumi isn't awake. The laptop might be off, asleep or offline.",
+    stale: () => 'Type your password to come in.',
     fresh: () => 'This link is brand new. Pick the password you want to use from now on.',
     taken: () => 'A password was already picked for this link. Type that one.',
     stranger: () => "This doesn't look like the right computer, so I didn't send your password.",
@@ -207,6 +221,13 @@
   if (!key) {
     byId('door').hidden = true
     byId('why').textContent = 'This page only opens with its private link.'
+  } else if (place?.key) {
+    gate('Getting the new version ready...', true)
+    pass = { id: place.id, key: Uint8Array.from(place.key.match(/../g), pair => parseInt(pair, 16)) }
+    knock(pass.key, 'open').then(come, error => {
+      pass = undefined
+      gate((WHY[error.why] ?? WHY.net)(error))
+    })
   } else {
     gate('Finding Lumi...', true)
     knock(undefined, 'look').then(kind => {
@@ -292,6 +313,7 @@
   }
   window.desk = {
     isWeb: true,
+    place: () => place,
     on: (name, run) => (listeners[name] = run),
     call: (name, ...args) => {
       if (name === 'add-files') return pickFiles()

@@ -26,7 +26,10 @@ nav h2{font-size:17px;margin:10px 8px 0}
 .chat{display:flex;align-items:center;border-radius:14px;background:#ffffff0d}.chat.on{background:var(--card);box-shadow:var(--soft)}
 .chat>button:first-child{flex:1;min-width:0;text-align:left;padding:9px 4px 9px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px}
 .chat>button:hover{transform:none}
-.chat .bye{opacity:0;width:30px;height:30px;font-size:12px}.chat:hover .bye,.chat .bye:focus-visible{opacity:.7}
+.chat .bye,.chat .pen{opacity:0;width:30px;height:30px;font-size:12px;flex:none}.chat:hover .bye,.chat:hover .pen,.chat .bye:focus-visible,.chat .pen:focus-visible{opacity:.7}.chat.on .pen{opacity:.55}.chat .pen:hover,.chat .bye:hover{opacity:1}
+.chat .pen .ln{width:15px;height:15px}
+.namer{flex:1;min-width:0;height:38px;margin:1px;padding:0 12px;border-radius:13px;border:2px solid #a86bff;background:#180c2a;color:#fff;font:700 14.5px Nunito,sans-serif;outline:0}
+@media (hover:none){.chat .bye,.chat .pen{opacity:.55}}
 .none{color:var(--mid);font-size:14px;padding:4px 10px}
 #middle{flex:1;min-width:340px;display:flex;flex-direction:column;background:#160c24d9;border:1px solid #ffffff12;border-radius:28px;box-shadow:var(--soft);overflow:hidden}
 #scroll{flex:1;overflow:auto;padding:22px 26px 8px;overflow-anchor:none}
