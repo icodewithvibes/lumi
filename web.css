@@ -1,0 +1,18 @@
+#folder,[data-window]{display:none!important}
+#bar,#bar button{-webkit-app-region:no-drag}
+#view{flex:1;height:100%;border:0;background:#fff}.phone #view{flex:0 0 390px;border:9px solid var(--ink);border-radius:34px;overflow:hidden}
+#gate[hidden]{display:none}
+#gate{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#0d0716 url(art/bg-dream.jpg) center/cover;padding:20px}
+#gate::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#0d071633,#0d0716cc)}
+#gate .in{position:relative;width:min(420px,100%);display:grid;justify-items:center;gap:14px;text-align:center}
+#gate .in>img{width:170px;filter:drop-shadow(0 14px 26px #0009);animation:gate-bob 3.4s ease-in-out infinite}
+#gate.busy .in>img{animation-duration:.9s}
+#gate h1{font:700 46px/1 Baloo;margin:0;color:#fff;text-shadow:0 3px 18px #000a}
+#why{min-height:2.8em;margin:0;color:#eadcff;font-weight:700;line-height:1.4;text-shadow:0 1px 8px #000}
+#door{display:grid;gap:12px;width:100%}#door[hidden]{display:none}
+#door input{width:100%;box-sizing:border-box;height:56px;border-radius:20px;border:2px solid #a86bff;background:#180c2ae6;color:#fff;font:700 18px Nunito,sans-serif;text-align:center;outline:0}
+#door input:focus{box-shadow:0 0 0 5px #a86bff55}
+#door button{height:56px;font-size:19px}#door :disabled{opacity:.6}
+@keyframes gate-bob{50%{transform:translateY(-9px)}}
+@media (max-width:820px){main{grid-template-columns:1fr!important;display:flex!important;flex-direction:column}nav{display:none!important}}
+@media (prefers-reduced-motion:reduce){#gate .in>img{animation:none}}
