@@ -188,3 +188,4 @@ body::before{content:"";position:fixed;inset:-25%;z-index:-1;background:radial-g
 .did span.ln{padding:0;background:none;border-radius:0;animation:none}
 #dock{container-type:inline-size}
 @container (max-width:560px){.work{display:grid;grid-template-columns:78px 1fr;gap:4px 14px;position:relative;padding:14px 16px}.work>.berry{width:78px;align-self:start}.work .info{min-width:0}.work #stop{position:absolute;left:14px;bottom:14px;width:82px}.did span:not(.ln):not(:last-child){display:none}}
+.her .from{display:block;font-size:12px;font-weight:700;opacity:.8;margin-bottom:3px}

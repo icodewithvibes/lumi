@@ -151,8 +151,11 @@ async function openPage(path) {
   }
 }
 
+// Which side this window is: the web page or the laptop.
+const SIDE = document.querySelector('meta[name=lumi-version]') ? 'web' : 'laptop'
+const FROM = { web: 'the web page', laptop: 'the laptop' }
 function rowNode(row) {
-  if (row.who === 'her') return el('div', { class: 'row her' }, el('div', { class: 'bub' }, row.text))
+  if (row.who === 'her') return el('div', { class: 'row her' }, el('div', { class: 'bub' }, row.from && row.from !== SIDE && el('small', { class: 'from' }, `From ${FROM[row.from]}`), row.text))
   if (row.who === 'berry') return el('div', { class: 'row' }, face(), markdown(row.text))
   if (row.who === 'picture') {
     return el('div', { class: 'row' }, face(), el('button', { class: 'pic', title: 'See it bigger', onclick: () => openPage(row.path) }, el('img', { src: localUrl(row.path), alt: 'A picture Lumi made', onload: stick })))
@@ -328,7 +331,7 @@ function goHome() {
   $('text').focus()
 }
 
-async function openChat(id) {
+async function openChat(id, isBack = false) {
   const chat = await call('open-chat', id)
   if (!chat) return goHome()
   current = id
@@ -343,7 +346,8 @@ async function openChat(id) {
   drawDock()
   if (now.typing) drawTyping()
   const page = chats.find(one => one.id === id)?.page
-  if (page) openPage(page)
+  // Coming back after a lost connection keeps the preview as it was.
+  if (page && !(isBack && $('preview').classList.contains('open'))) openPage(page)
   $('text').focus()
 }
 
@@ -537,7 +541,7 @@ window.desk.on('chat', ({ id, kind, ...news }) => {
   if (kind === 'busy') Object.assign(now, { isBusy: true, startedAt: news.startedAt, steps: [], did: [], now: '', line: '', thought: '', isPainting: false })
   if (kind === 'steps') {
     const count = steps => steps.filter(step => step.status === 'completed').length
-    if (isHere && count(news.steps) > count(now.steps)) play('step')
+    if (isHere && count(news.steps) > count(now.steps) && news.isMine !== false) play('step')
     now.steps = news.steps
   }
   if (kind === 'now') Object.assign(now, { now: news.words, isPainting: Boolean(news.isPainting) })
@@ -546,17 +550,17 @@ window.desk.on('chat', ({ id, kind, ...news }) => {
     if (now.did[now.did.length - 1] !== news.words) now.did = [...now.did, news.words].slice(-3)
     if (now.now === news.words) Object.assign(now, { now: 'Thinking about what comes next', isPainting: false })
   }
-  if (kind === 'ask') play('ask')
+  if (kind === 'ask' && news.isMine !== false) play('ask')
   if (kind === 'ask') now.asks.set(news.ask, askCard(id, news))
   if (kind === 'asked') now.asks.delete(news.ask)
   if (kind === 'done') {
     Object.assign(now, { isBusy: false, typing: '' })
     now.asks.clear()
-    if (news.mood === 'done') play('done')
+    if (news.mood === 'done' && news.isMine !== false) play('done')
     if (isHere) {
       $('typing')?.remove()
       if (news.mood === 'done' && $('rows').lastChild?.querySelector('.openit')) party()
-      if (news.mood === 'stopped') addRow({ who: 'berry', text: 'Okay, I stopped. What should we do instead?' })
+      if (news.mood === 'stopped') addRow({ who: 'berry', text: news.by && news.by !== SIDE ? `Someone pressed Stop on ${FROM[news.by]}, so I stopped. What should we do instead?` : 'Okay, I stopped. What should we do instead?' })
     }
   }
   if (isHere) drawDock()
@@ -636,6 +640,6 @@ window.catchUp = async () => {
   drawChats()
   if (current) {
     live.delete(current)
-    openChat(current)
+    openChat(current, true)
   }
 }
